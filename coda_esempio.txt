@@ -1,0 +1,15 @@
+# Coda di lezioni da analizzare, una per riga, una dopo l'altra (es. di notte).
+# Copia questo file (es. coda.txt: le code personali non vanno su GitHub) e scrivi i tuoi video.
+#
+# Il percorso va tra virgolette; dopo puoi aggiungere opzioni valide solo per quel video.
+# Righe vuote e righe che iniziano con # sono ignorate.
+#
+# Avvio, dalla cartella del progetto (le opzioni nel comando valgono per tutti i video):
+#   .\venv_lezione\Scripts\python.exe analizza_lezione.py --coda coda.txt --max 400
+# Aggiungi --spegni per spegnere il PC a coda finita.
+#
+# Tieni corti i percorsi di uscita: Windows non gestisce percorsi oltre 260 caratteri.
+
+# "C:\Lezioni\Lezione 01.mp4" --uscita "C:\Lezioni\analisi\Lezione 01"
+# "C:\Lezioni\Lezione 02 (senza audio).mp4" --uscita "C:\Lezioni\analisi\Lezione 02" --solo-frame
+# "C:\Lezioni\Lezione 03 (molto lunga).mp4" --uscita "C:\Lezioni\analisi\Lezione 03" --max 550

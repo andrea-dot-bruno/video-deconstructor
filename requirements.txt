@@ -1,0 +1,7 @@
+# analizza_lezione.py - dipendenze Python indispensabili (Python 3.12)
+# Versioni collaudate: numpy 2.5, opencv 5.1, pillow 13.0, rapidocr-onnxruntime 1.4.4
+numpy>=1.26
+opencv-python-headless>=4.9
+pillow>=10.0
+# OCR principale (gira sulla CPU)
+rapidocr-onnxruntime>=1.3

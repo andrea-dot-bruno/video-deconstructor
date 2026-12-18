@@ -1,0 +1,27 @@
+# Termini tecnici passati a Whisper come suggerimento, per scriverli correttamente.
+# Uno per riga (così in Git due persone che aggiungono termini non vanno in conflitto).
+# Le righe che iniziano con # sono ignorate. Tienilo corto: Whisper legge al massimo ~224 token.
+C#
+ASP.NET Core
+JWT
+JwtBearer
+SymmetricSecurityKey
+ISigningKeyResolverService
+IConfiguration
+appsettings
+user secrets
+middleware
+dependency injection
+Entity Framework
+DbContext
+Azure Entra
+OpenID Connect
+OAuth
+policy
+claims
+Postman
+Swagger
+OpenAPI
+controller
+DTO
+FluentValidation

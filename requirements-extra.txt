@@ -1,0 +1,6 @@
+# Dipendenze facoltative: pip install -r requirements-extra.txt
+# easyocr: secondo motore OCR, usato solo nel confronto (--test-ocr) o con --ocr easyocr.
+#          Installa anche PyTorch CPU (~1 GB). Nei test è risultato meno accurato e 4x più lento di rapidocr.
+easyocr>=1.7
+# comtypes: solo per test_lezione/genera_video_prova.py (voce sintetica SAPI di Windows)
+comtypes>=1.2

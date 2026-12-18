@@ -1,0 +1,49 @@
+# ---------------------------------------------------------------------------
+# File che NON vanno su GitHub: ognuno li ricrea sul proprio PC.
+# ---------------------------------------------------------------------------
+
+# Ambiente Python (si ricrea con: py -3.12 -m venv venv_lezione + pip install -r requirements.txt)
+venv_lezione/
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# whisper.cpp, modelli (~2 GB) e benchmark del PC: si scaricano con  python analizza_lezione.py --installa
+whisper_cpp/
+
+# Impostazioni e risultati legati al singolo PC
+impostazioni.ini
+ocr_scelta.json
+test_ocr/
+
+# Code personali (contengono i percorsi delle proprie lezioni) e i loro registri.
+# coda_esempio.txt invece è il modello condiviso.
+coda*.txt
+!coda_esempio.txt
+coda_*.log
+
+# Risultati delle analisi e lezioni: NON caricarli mai (pesano GB e contengono
+# voce e schermate dei docenti). Le cartelle di uscita predefinite:
+*_analisi/
+*_analyzed/
+deconstructed/
+deconstructions/
+_temp/
+*.mp4
+*.mkv
+*.mov
+*.avi
+*.mp3
+*.wav
+!test_lezione/*.mp4
+!test_lezione/*.mp3
+
+# File intermedi del generatore del video di prova
+test_lezione/_lavoro/
+
+# Editor e sistema
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
