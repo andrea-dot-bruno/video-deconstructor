@@ -92,12 +92,36 @@ Al primo uso lo script fa un **benchmark** (1 minuto di audio su GPU e CPU) e sc
 il risultato resta in `whisper_cpp\benchmark.json` e si rifà da solo se cambiano scheda, eseguibili o
 parametri. Se driver o backend mancano lo script lo dice e usa la CPU, senza fermarsi.
 
-> **Stato dei test:** collaudato su AMD Radeon RX Vega (Vulkan). Il percorso NVIDIA/CUDA è implementato
-> e simulato, ma non ancora provato su una scheda NVIDIA reale.
+> **Stato dei test:** collaudato su AMD Radeon RX Vega (Vulkan) e su NVIDIA GeForce GTX 1080 (CUDA, driver
+> 582.78): sul video di prova il benchmark misura GPU 6,6 s e CPU 28,0 s per 60 s di audio.
+> Sulla GTX 1080 il **primo** avvio di whisper-cli CUDA dopo l'installazione è stato molto più lento dei
+> successivi (30 s invece di 7 s sullo stesso minuto di audio): se il primo benchmark sceglie la CPU su una
+> scheda NVIDIA, rilancialo con `--rifai-benchmark`.
 
 ---
 
 ## Uso
+
+### Interfaccia grafica (il modo più semplice)
+
+Dopo l'installazione, **doppio clic su `avvia_gui.bat`** (oppure `.\venv_lezione\Scripts\pythonw.exe gui_lezione.py`).
+
+1. **Scheda grafica e Whisper:** al primo avvio la GUI rileva la scheda e crea `impostazioni.ini`; se è
+   sbagliata, cambiala dal menu. Poi premi **Installa / aggiorna Whisper** (equivale a `--installa`).
+2. **Lezioni:** *Aggiungi video...*, eventualmente *Cambia cartella risultati...* (meglio una cartella
+   corta, es. `C:\Lezioni`) e *Audio sì / no* per i video con traccia muta (`--solo-frame`).
+3. **Lingua parlata:** *Italiano* o *English* (equivale a `--lingua it|en`); vale per tutti i video della coda.
+4. **Avvia:** le lezioni vengono elaborate una dopo l'altra; barra e registro mostrano fase e tempo
+   stimato. **Ferma** interrompe tutto; premendo di nuovo *Avvia* il lavoro riprende dalla cache.
+   Doppio clic su una lezione per aprire la cartella dei risultati.
+
+`gui_lezione.py` **non contiene la pipeline**: scrive `coda_gui.txt` e lancia
+`analizza_lezione.py --coda coda_gui.txt --max N --lingua it|en [--pulisci] [--spegni]` in un sottoprocesso senza finestre,
+leggendone l'output (le righe `[n/4]`, le intestazioni `[i/N] video` della coda, le righe di avanzamento
+sovrascritte con `\r` e il riepilogo finale). Se cambi il formato di questi messaggi, aggiorna le
+espressioni regolari `RE_*` in `gui_lezione.py`. Il registro completo resta in `coda_<data>_<ora>.log`.
+
+### Riga di comando
 
 Tutti i comandi sono da PowerShell nella cartella del progetto.
 
@@ -110,6 +134,9 @@ Tutti i comandi sono da PowerShell nella cartella del progetto.
 
 # video senza audio (o con traccia audio muta, tipico di OBS)
 .\venv_lezione\Scripts\python.exe analizza_lezione.py "C:\Lezioni\Lezione 02.mp4" --solo-frame
+
+# lezione in inglese
+.\venv_lezione\Scripts\python.exe analizza_lezione.py "C:\Lezioni\Lecture 01.mp4" --lingua en
 
 # lezione lunga (4+ ore): alza il limite di frame
 .\venv_lezione\Scripts\python.exe analizza_lezione.py "C:\Lezioni\Lezione 03.mp4" --max 400
@@ -148,7 +175,9 @@ dopo il percorso puoi aggiungere opzioni valide solo per quel video:
 `glossario.txt` contiene termini tecnici (uno per riga) passati a Whisper come prompt iniziale: Whisper
 tende così a scrivere `JWT`, `DbContext`, `IConfiguration` invece di storpiarli. È un suggerimento, non una
 correzione. Whisper legge al massimo ~224 token di prompt: meglio pochi termini che sbaglia davvero.
-Il glossario non influisce sull'OCR.
+Il glossario non influisce sull'OCR. Prima dei termini lo script mette una breve frase di contesto nella
+lingua della lezione (`CONTESTO` in `analizza_lezione.py`, scelta con `--lingua`); il glossario invece è
+lo stesso per tutte le lingue.
 
 ### Video di prova
 
@@ -255,6 +284,8 @@ analisi è `analizza(args)`.
 
 ```
 analizza_lezione.py         tutto il programma
+gui_lezione.py              interfaccia grafica (Tkinter): lancia analizza_lezione.py --coda
+avvia_gui.bat               doppio clic per aprire la GUI senza console
 requirements.txt            dipendenze Python indispensabili
 requirements-extra.txt      dipendenze facoltative (easyocr, comtypes)
 glossario.txt               termini tecnici per Whisper (condiviso)
@@ -284,7 +315,7 @@ Ogni fase salva il proprio lavoro in `<uscita>\_temp\` e lo riusa:
 
 | File in `_temp\` | Contenuto | Riuso |
 |---|---|---|
-| `stato.json` | video (percorso + dimensione), pezzi, dispositivo, soglia usata, scarti | se il video cambia, `_temp` viene ricreato |
+| `stato.json` | video (percorso + dimensione), pezzi, lingua, dispositivo, soglia usata, scarti | se il video cambia, `_temp` viene ricreato; se cambia `--lingua`, la trascrizione si rifà |
 | `audio_16k.wav`, `pezzi\` | audio estratto e diviso | |
 | `trascrizioni\pezzo_NNN.json` | uscita di Whisper per pezzo | i pezzi presenti non vengono ritrascritti |
 | `analisi_scene.npz` | miniature e tempi dell'analisi a 2 fps | l'analisi delle scene non si ripete |
@@ -309,6 +340,7 @@ Ogni fase salva il proprio lavoro in `<uscita>\_temp\` e lo riusa:
 | `--coda file.txt` | | elabora i video elencati nel file, uno dopo l'altro |
 | `--spegni` | | con la coda: spegne il PC alla fine |
 | **Trascrizione** | | |
+| `--lingua` | it | lingua parlata nella lezione: `it` (italiano) o `en` (inglese) |
 | `--pezzo-minuti` | 30 | durata dei pezzi audio |
 | `--modello` | auto | nome modello GGML (senza `ggml-` e `.bin`); auto = `large-v3-q5_0` GPU, `large-v3-turbo-q8_0` CPU |
 | `--dispositivo` | auto | `gpu` / `cpu` per forzare; auto = benchmark |
