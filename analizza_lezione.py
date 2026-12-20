@@ -551,6 +551,11 @@ def trascrivi(video: Path, out: Path, temp: Path, ff: str, fp: str, wh: dict, ar
         salva_stato(temp, stato)
     pezzi = stato["pezzi"]
     msg(f"Audio diviso in {len(pezzi)} pezzi da {stato['pezzo_minuti']} min.")
+    durata_audio, durata_video = sum(p["durata"] for p in pezzi), durata_file(fp, video)
+    if durata_video - durata_audio > 60:
+        msg(f"ATTENZIONE: l'audio estratto dura {durata_testo(durata_audio)}, il video {durata_testo(durata_video)}.\n"
+            "  La traccia audio è probabilmente danneggiata (ffmpeg ha scartato dei pacchetti): la trascrizione\n"
+            "  sarà incompleta e i tempi dopo il punto danneggiato potrebbero non corrispondere al video.")
 
     trasc_dir = temp / "trascrizioni"
     # le cache senza "lingua" sono di versioni precedenti, che trascrivevano solo in italiano
@@ -753,7 +758,11 @@ def analizza_scene(video: Path, info: dict, ff: str, args, temp: Path):
     for hw in (["-hwaccel", "d3d11va"], []):  # prova la decodifica su GPU, poi CPU
         cmd = [ff, "-v", "error", *hw, "-i", str(video), "-map", "0:v:0", "-vf", ",".join(filtri),
                "-f", "rawvideo", "-pix_fmt", "gray", "-"]
-        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        # stderr su file e non in una pipe: con un video danneggiato ffmpeg scrive migliaia di errori,
+        # la pipe (letta solo alla fine) si riempie, ffmpeg si ferma e lo script resta bloccato per sempre
+        log_ff = temp / "ffmpeg_scene.log"
+        f_err = open(log_ff, "wb")
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=f_err)
         tempi, miniature, dinamiche_l = [], [], []
         prec, rif, inizio_stabile, salvato_run = None, None, None, False
         attivita = None
@@ -793,7 +802,8 @@ def analizza_scene(video: Path, info: dict, ff: str, args, temp: Path):
                 print(f"\r  {min(n / n_attesi, 1):6.1%}  ({hms(t)} di {hms(info['durata'])})"
                       f"  stabili: {len(tempi)}  stima rimanente {hms(eta)}   ", end="", flush=True)
         proc.wait()
-        err = proc.stderr.read().decode(errors="replace")
+        f_err.close()
+        err = log_ff.read_text(encoding="utf-8", errors="replace")[-4000:]
         if proc.returncode == 0 and n > 0:
             break
         if hw:
