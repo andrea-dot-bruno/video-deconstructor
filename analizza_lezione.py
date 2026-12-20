@@ -62,6 +62,13 @@ VAD_URL = "https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-
 MODELLO_GPU = "large-v3-q5_0"
 MODELLO_CPU = "large-v3-turbo-q8_0"
 
+# frase di contesto passata a Whisper prima del glossario, nella lingua parlata nella lezione (--lingua)
+CONTESTO = {
+    "it": "Lezione universitaria di programmazione in C# e ASP.NET Core con Visual Studio. ",
+    "en": "University lecture in English. ",
+}
+LINGUE = tuple(CONTESTO)
+
 GLOSSARIO_INIZIALE = (
     "C#, ASP.NET Core, JWT, JwtBearer, SymmetricSecurityKey, ISigningKeyResolverService, "
     "IConfiguration, appsettings, user secrets, middleware, dependency injection, Entity Framework, "
@@ -69,9 +76,10 @@ GLOSSARIO_INIZIALE = (
     "controller, DTO, FluentValidation\n"
 )
 
-# frasi "fantasma" tipiche di Whisper in italiano sui silenzi
+# frasi "fantasma" tipiche di Whisper sui silenzi (italiano e inglese)
 ALLUCINAZIONI = re.compile(
-    r"(sottotitoli\s+(creati|a cura|realizzati)|amara\.org|qtss|iscriviti al canale)", re.I)
+    r"(sottotitoli\s+(creati|a cura|realizzati)|amara\.org|qtss|iscriviti al canale"
+    r"|thanks? (you )?for watching|subtitles by|please subscribe|like and subscribe)", re.I)
 
 
 # ----------------------------------------------------------------------------- utilità
@@ -338,14 +346,14 @@ class Segmento:
     testo: str
 
 
-def leggi_glossario() -> str:
+def leggi_glossario(lingua: str = "it") -> str:
     if not GLOSSARIO.exists():
         GLOSSARIO.write_text(GLOSSARIO_INIZIALE, encoding="utf-8")
         msg(f"Creato {GLOSSARIO.name} (modificabile).")
     # un termine per riga (o più termini separati da virgole sulla stessa riga): tutti uniti con ", "
     righe = [r.strip().rstrip(",") for r in GLOSSARIO.read_text(encoding="utf-8-sig").splitlines()]
     termini = ", ".join(r for r in righe if r and not r.startswith("#"))
-    return "Lezione universitaria di programmazione in C# e ASP.NET Core con Visual Studio. " + termini
+    return CONTESTO[lingua] + termini
 
 
 def modello_per(disp: str, args) -> Path:
@@ -356,7 +364,7 @@ def modello_per(disp: str, args) -> Path:
 def esegui_whisper(exe: Path, modello: Path, wav: Path, base_out: Path, args, gpu: bool,
                    prompt: str, su_progresso=None, timeout: float | None = None,
                    senza_contesto: bool = False) -> tuple[int, str]:
-    cmd = [str(exe), "-m", str(modello), "-f", str(wav), "-l", "it", "-t", str(args.thread),
+    cmd = [str(exe), "-m", str(modello), "-f", str(wav), "-l", args.lingua, "-t", str(args.thread),
            "-bs", str(args.beam), "-oj", "-of", str(base_out), "-pp", "--prompt", prompt]
     if senza_contesto:  # non usa il testo appena trascritto come contesto (evita i loop), tiene il glossario
         cmd += ["-mc", "0", "--carry-initial-prompt"]
@@ -516,7 +524,7 @@ def trascrivi(video: Path, out: Path, temp: Path, ff: str, fp: str, wh: dict, ar
         sys.exit(2)
     if "cpu" not in wh:  # serve sempre un ripiego
         wh["cpu"] = wh["gpu"]
-    prompt = leggi_glossario()
+    prompt = leggi_glossario(args.lingua)
     audio = temp / "audio_16k.wav"
     if not stato.get("audio_ok") or not audio.exists():
         msg("\n[1/4] Estraggo l'audio (mono, 16 kHz)...")
@@ -545,6 +553,13 @@ def trascrivi(video: Path, out: Path, temp: Path, ff: str, fp: str, wh: dict, ar
     msg(f"Audio diviso in {len(pezzi)} pezzi da {stato['pezzo_minuti']} min.")
 
     trasc_dir = temp / "trascrizioni"
+    # le cache senza "lingua" sono di versioni precedenti, che trascrivevano solo in italiano
+    if stato.get("lingua", "it") != args.lingua:
+        if trasc_dir.exists() and any(trasc_dir.iterdir()):
+            msg(f"La lingua è cambiata ({stato.get('lingua', 'it')} -> {args.lingua}): rifaccio la trascrizione.")
+            shutil.rmtree(trasc_dir)
+        stato["lingua"] = args.lingua
+        salva_stato(temp, stato)
     trasc_dir.mkdir(exist_ok=True)
     da_fare = [p for p in pezzi if not (trasc_dir / (Path(p["file"]).stem + ".json")).exists()]
     if da_fare:
@@ -555,7 +570,7 @@ def trascrivi(video: Path, out: Path, temp: Path, ff: str, fp: str, wh: dict, ar
         salva_stato(temp, stato)
         totale = sum(p["durata"] for p in da_fare)
         fatto, t_inizio = 0.0, time.time()
-        msg(f"\nTrascrizione con {disp.upper()} ({modello.name}), {len(da_fare)} pezzi da fare, "
+        msg(f"\nTrascrizione ({args.lingua}) con {disp.upper()} ({modello.name}), {len(da_fare)} pezzi da fare, "
             f"{durata_testo(totale)} di audio.")
         for i, p in enumerate(da_fare, 1):
             nome = Path(p["file"]).stem
@@ -1415,7 +1430,8 @@ def scrivi_readme(video: Path, info: dict, segmenti, finali: list[Candidato], ou
          "## Parametri usati", "",
          *([f"- Audio: assente nel video, nessuna trascrizione"] if not info.get("ha_audio", True) else [
          f"- Modello Whisper: `{stato.get('modello', args.modello)}`  | dispositivo: **{stato.get('dispositivo', '?').upper()}**"
-         f"  | thread: {args.thread} | beam: {args.beam} | VAD: {'sì' if args.vad else 'no'}",
+         f"  | lingua: {stato.get('lingua', args.lingua)} | thread: {args.thread} | beam: {args.beam}"
+         f" | VAD: {'sì' if args.vad else 'no'}",
          f"- Benchmark (60 s di audio): GPU {b.get('gpu_s')} s, CPU {b.get('cpu_s')} s",
          f"- Pezzi audio: {stato.get('pezzo_minuti')} min | pausa per andare a capo: {args.pausa_secondi} s"]),
          f"- Modo frame: `{args.modo}`"
@@ -1473,6 +1489,8 @@ def crea_parser() -> argparse.ArgumentParser:
     g.add_argument("--spegni", action="store_true",
                    help="a coda finita spegne il PC (con 2 minuti per annullare: shutdown /a)")
     g = p.add_argument_group("trascrizione")
+    g.add_argument("--lingua", choices=LINGUE, default="it",
+                   help="lingua parlata nella lezione: it = italiano, en = inglese")
     g.add_argument("--pezzo-minuti", type=int, default=30, help="durata dei pezzi audio")
     g.add_argument("--modello", default="auto",
                    help=f"modello GGML senza ggml- e .bin; auto = {MODELLO_GPU} su GPU, {MODELLO_CPU} su CPU")
