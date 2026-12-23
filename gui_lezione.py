@@ -30,6 +30,7 @@ from pathlib import Path
 
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
+from tkinter import font as tkfont
 from tkinter.scrolledtext import ScrolledText
 
 import analizza_lezione as al
@@ -247,12 +248,21 @@ class App:
         self.indice_corrente: int | None = None
         self.errori = 0
 
+        # Zoom dello schermo (Windows: 100% = 96 DPI, 250% = 240 DPI). Tk ingrandisce da solo i testi
+        # (misurati in punti) ma non le misure in pixel: tutte le misure in pixel passano da px().
+        self.scala = max(1.0, root.winfo_fpixels("1i") / 96.0)
         root.title("Video Deconstructor")
-        root.geometry("1040x820")
-        root.minsize(820, 600)
+        larg, alt = self.px(1040), self.px(820)
+        schermo_l, schermo_a = root.winfo_screenwidth(), root.winfo_screenheight()
+        larg, alt = min(larg, int(schermo_l * 0.92)), min(alt, int(schermo_a * 0.88))
+        root.geometry(f"{larg}x{alt}+{(schermo_l - larg) // 2}+{max(0, (schermo_a - alt) // 3)}")
+        root.minsize(min(self.px(820), larg), min(self.px(600), alt))
         stile = ttk.Style()
         if not WINDOWS and "clam" in stile.theme_names():
             stile.theme_use("clam")
+        # Treeview non adatta l'altezza delle righe al font: senza questo, ad alto DPI il testo si sovrappone
+        riga_px = tkfont.nametofont("TkDefaultFont").metrics("linespace")
+        stile.configure("Treeview", rowheight=riga_px + self.px(6))
         root.protocol("WM_DELETE_WINDOW", self.chiudi)
 
         self._sezione_scheda()
@@ -264,38 +274,48 @@ class App:
         self.root.after(1000, self._orologio)
 
     # ---------------------------------------------------------------- costruzione
+    def px(self, valore):
+        """Converte pixel "a zoom 100%" in pixel reali dello schermo (accetta anche una coppia)."""
+        if isinstance(valore, tuple):
+            return tuple(int(round(v * self.scala)) for v in valore)
+        return int(round(valore * self.scala))
+
     def _sezione_scheda(self) -> None:
-        f = ttk.LabelFrame(self.root, text="1. Scheda grafica e Whisper (una volta per PC)", padding=8)
-        f.pack(fill="x", padx=10, pady=(10, 5))
+        f = ttk.LabelFrame(self.root, text="1. Scheda grafica e Whisper (una volta per PC)", padding=self.px(8))
+        f.pack(fill="x", padx=self.px(10), pady=self.px((10, 5)))
         ttk.Label(f, text="Scheda:").grid(row=0, column=0, sticky="w")
         self.var_scheda = tk.StringVar()
         self.combo_scheda = ttk.Combobox(f, textvariable=self.var_scheda, state="readonly", width=42,
                                          values=list(SCHEDE.values()))
-        self.combo_scheda.grid(row=0, column=1, sticky="w", padx=6)
+        self.combo_scheda.grid(row=0, column=1, sticky="w", padx=self.px(6))
         self.combo_scheda.bind("<<ComboboxSelected>>", self.cambia_scheda)
         self.btn_installa = ttk.Button(f, text="Installa / aggiorna Whisper", command=self.installa)
-        self.btn_installa.grid(row=0, column=2, padx=6)
-        self.lbl_whisper = ttk.Label(f, text="", wraplength=900)
-        self.lbl_whisper.grid(row=1, column=0, columnspan=4, sticky="w", pady=(6, 0))
+        self.btn_installa.grid(row=0, column=2, padx=self.px(6))
+        self.lbl_whisper = ttk.Label(f, text="", wraplength=self.px(900))
+        self.lbl_whisper.grid(row=1, column=0, columnspan=4, sticky="w", pady=self.px((6, 0)))
+        # il testo va a capo in base alla larghezza reale del riquadro (che cambia ridimensionando)
+        f.bind("<Configure>", lambda e: self.lbl_whisper.configure(wraplength=max(self.px(200), e.width - self.px(24))))
 
     def _sezione_lezioni(self) -> None:
-        f = ttk.LabelFrame(self.root, text="2. Lezioni da analizzare (una dopo l'altra)", padding=8)
-        f.pack(fill="both", expand=False, padx=10, pady=5)
+        f = ttk.LabelFrame(self.root, text="2. Lezioni da analizzare (una dopo l'altra)", padding=self.px(8))
+        # espandibile insieme al registro: ingrandendo la finestra si vedono più lezioni
+        f.pack(fill="both", expand=True, padx=self.px(10), pady=self.px(5))
         colonne = ("video", "audio", "uscita", "stato")
         self.tabella = ttk.Treeview(f, columns=colonne, show="headings", height=5, selectmode="extended")
         for col, titolo, larg in (("video", "Video", 250), ("audio", "Audio", 140),
                                   ("uscita", "Cartella dei risultati", 420), ("stato", "Stato", 150)):
             self.tabella.heading(col, text=titolo)
-            self.tabella.column(col, width=larg, stretch=col in ("video", "uscita"))
+            self.tabella.column(col, width=self.px(larg), minwidth=self.px(60), stretch=col in ("video", "uscita"))
         self.tabella.grid(row=0, column=0, sticky="nsew")
         sb = ttk.Scrollbar(f, orient="vertical", command=self.tabella.yview)
         sb.grid(row=0, column=1, sticky="ns")
         self.tabella.configure(yscrollcommand=sb.set)
         self.tabella.bind("<Double-1>", lambda e: self.apri_risultati())
         f.columnconfigure(0, weight=1)
+        f.rowconfigure(0, weight=1)
 
         bott = ttk.Frame(f)
-        bott.grid(row=1, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        bott.grid(row=1, column=0, columnspan=2, sticky="w", pady=self.px((6, 0)))
         self.btn_lezioni = []
         for testo, cmd in (("Aggiungi video...", self.aggiungi_video),
                            ("Rimuovi", self.rimuovi),
@@ -303,29 +323,29 @@ class App:
                            ("Audio sì / no", self.inverti_audio),
                            ("Apri risultati", self.apri_risultati)):
             b = ttk.Button(bott, text=testo, command=cmd)
-            b.pack(side="left", padx=(0, 6))
+            b.pack(side="left", padx=self.px((0, 6)))
             if cmd != self.apri_risultati:
                 self.btn_lezioni.append(b)
 
     def _sezione_avvio(self) -> None:
-        f = ttk.LabelFrame(self.root, text="3. Avvio", padding=8)
-        f.pack(fill="x", padx=10, pady=5)
+        f = ttk.LabelFrame(self.root, text="3. Avvio", padding=self.px(8))
+        f.pack(fill="x", padx=self.px(10), pady=self.px(5))
         ttk.Label(f, text="Schermate massime per video:").grid(row=0, column=0, sticky="w")
         self.var_max = tk.IntVar(value=250)
         self.spin_max = ttk.Spinbox(f, from_=20, to=2000, increment=50, width=7, textvariable=self.var_max)
-        self.spin_max.grid(row=0, column=1, sticky="w", padx=(4, 4))
+        self.spin_max.grid(row=0, column=1, sticky="w", padx=self.px((4, 4)))
         ttk.Label(f, text="(250 va bene fino a ~3 ore; 400 per lezioni di 4+ ore)").grid(row=0, column=2, sticky="w")
-        ttk.Label(f, text="Lingua parlata:").grid(row=1, column=0, sticky="w", pady=(4, 0))
+        ttk.Label(f, text="Lingua parlata:").grid(row=1, column=0, sticky="w", pady=self.px((4, 0)))
         self.var_lingua = tk.StringVar(value=LINGUE["it"])
         self.combo_lingua = ttk.Combobox(f, textvariable=self.var_lingua, state="readonly", width=10,
                                          values=list(LINGUE.values()))
-        self.combo_lingua.grid(row=1, column=1, sticky="w", padx=(4, 4), pady=(4, 0))
-        ttk.Label(f, text="(vale per tutti i video della coda)").grid(row=1, column=2, sticky="w", pady=(4, 0))
+        self.combo_lingua.grid(row=1, column=1, sticky="w", padx=self.px((4, 4)), pady=self.px((4, 0)))
+        ttk.Label(f, text="(vale per tutti i video della coda)").grid(row=1, column=2, sticky="w", pady=self.px((4, 0)))
         self.var_pulisci = tk.BooleanVar(value=False)
         self.var_spegni = tk.BooleanVar(value=False)
         self.chk_pulisci = ttk.Checkbutton(f, text="Cancella i file temporanei a fine lavoro (non si potrà rielaborare velocemente)",
                                            variable=self.var_pulisci)
-        self.chk_pulisci.grid(row=2, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        self.chk_pulisci.grid(row=2, column=0, columnspan=3, sticky="w", pady=self.px((4, 0)))
         self.chk_spegni = ttk.Checkbutton(f, text="Spegni il PC a fine coda (2 minuti dopo; annullabile con shutdown /a)",
                                           variable=self.var_spegni)
         self.chk_spegni.grid(row=3, column=0, columnspan=3, sticky="w")
@@ -333,27 +353,27 @@ class App:
             self.chk_spegni.state(["disabled"])
 
         riga = ttk.Frame(f)
-        riga.grid(row=4, column=0, columnspan=4, sticky="we", pady=(8, 0))
+        riga.grid(row=4, column=0, columnspan=4, sticky="we", pady=self.px((8, 0)))
         self.btn_avvia = ttk.Button(riga, text="▶  Avvia", command=self.avvia)
         self.btn_avvia.pack(side="left")
         self.btn_ferma = ttk.Button(riga, text="■  Ferma", command=self.ferma, state="disabled")
-        self.btn_ferma.pack(side="left", padx=6)
+        self.btn_ferma.pack(side="left", padx=self.px(6))
         self.lbl_tempo = ttk.Label(riga, text="")
         self.lbl_tempo.pack(side="right")
 
         self.lbl_video = ttk.Label(f, text="Pronto.", font=("TkDefaultFont", 10, "bold"))
-        self.lbl_video.grid(row=5, column=0, columnspan=4, sticky="w", pady=(8, 0))
+        self.lbl_video.grid(row=5, column=0, columnspan=4, sticky="w", pady=self.px((8, 0)))
         self.lbl_fase = ttk.Label(f, text="")
         self.lbl_fase.grid(row=6, column=0, columnspan=4, sticky="w")
         self.barra = ttk.Progressbar(f, maximum=100, mode="determinate")
-        self.barra.grid(row=7, column=0, columnspan=4, sticky="we", pady=(4, 0))
+        self.barra.grid(row=7, column=0, columnspan=4, sticky="we", pady=self.px((4, 0)))
         self.lbl_corrente = ttk.Label(f, text="", font=("Consolas" if WINDOWS else "DejaVu Sans Mono", 9))
         self.lbl_corrente.grid(row=8, column=0, columnspan=4, sticky="w")
         f.columnconfigure(3, weight=1)
 
     def _sezione_registro(self) -> None:
-        f = ttk.LabelFrame(self.root, text="Registro", padding=4)
-        f.pack(fill="both", expand=True, padx=10, pady=(5, 10))
+        f = ttk.LabelFrame(self.root, text="Registro", padding=self.px(4))
+        f.pack(fill="both", expand=True, padx=self.px(10), pady=self.px((5, 10)))
         self.registro = ScrolledText(f, height=10, wrap="word", state="disabled",
                                      font=("Consolas" if WINDOWS else "DejaVu Sans Mono", 9))
         self.registro.pack(fill="both", expand=True)
